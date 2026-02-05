@@ -1,0 +1,102 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>Streakfy</title>
+  <link rel="stylesheet" href="style.css" />
+  <!-- Chart.js for analytics -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+</head>
+<body>
+
+  <!-- Sidebar -->
+  <aside class="sidebar">
+    <div class="logo" onclick="goHome()">🔥 Streakfy</div>
+    <nav>
+      <button onclick="showSection('home')">🏠 Home</button>
+      <button onclick="showSection('tasks')">📝 Tasks</button>
+      <button onclick="showSection('streak')">🔥 Streak</button>
+      <button onclick="showSection('consistency')">🌱 Consistency</button>
+      <button onclick="showSection('growth')">📈 Growth</button>
+    </nav>
+  </aside>
+
+  <!-- Content Wrapper -->
+  <div class="content-wrapper">
+
+    <!-- Main Content -->
+    <main class="main">
+      <!-- Top bar -->
+      <header class="topbar">
+        <div class="center-title">
+          <h1>Streakfy</h1>
+          <p>Show up. Every day.</p>
+        </div>
+        <div class="stats">
+          <div>🔥 <span id="streakCount">0</span></div>
+          <div>🌱 <span id="consistencyCount">0%</span></div>
+          <div>📈 <span id="growthCount">0</span></div>
+          <div>⭐ XP <span id="xpCount">0</span></div>
+        </div>
+      </header>
+
+      <!-- Sections -->
+      <section id="home" class="section active">
+        <h2>Welcome back 👋</h2>
+        <p>Add tasks and complete them to grow your streak.</p>
+        <div class="heatmap" id="heatmap"></div>
+      </section>
+
+      <section id="tasks" class="section">
+        <h2>Your Tasks</h2>
+        <div class="task-input">
+          <input id="taskInput" type="text" placeholder="What will you do today?" />
+          <button onclick="addTask()">Add</button>
+        </div>
+        <ul id="taskList"></ul>
+      </section>
+
+      <section id="streak" class="section">
+        <h2>🔥 Streak</h2>
+        <p>Your current streak is <b><span id="streakCount2">0</span></b> days</p>
+      </section>
+
+      <section id="consistency" class="section">
+        <h2>🌱 Consistency Tree</h2>
+        <div id="tree" class="tree stage-0"></div>
+      </section>
+
+      <section id="growth" class="section">
+        <h2>📈 Growth</h2>
+        <p>Completed tasks: <b><span id="growthCount2">0</span></b></p>
+      </section>
+    </main>
+
+    <!-- Right Panel -->
+    <aside class="right-panel">
+      <!-- Achievements -->
+      <div class="panel-section">
+        <h3>🏆 Achievements</h3>
+        <div class="badges" id="badges"></div>
+      </div>
+
+      <!-- Analytics -->
+      <div class="panel-section">
+        <h3>📊 Analytics</h3>
+        <canvas id="analyticsChart" width="280" height="200"></canvas>
+      </div>
+      <div class="panel-section">
+  <h3>📅 Calendar</h3>
+  <div id="calendarMonth" class="calendar-month"></div>
+  <div class="calendar" id="calendar"></div>
+</div>
+
+      
+    </aside>
+
+  </div>
+
+  <!-- JS -->
+  <script src="script.js"></script>
+</body>
+</html>
