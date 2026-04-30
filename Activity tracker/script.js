@@ -1,248 +1,417 @@
-document.addEventListener('DOMContentLoaded', () => {
+let tasks = JSON.parse(localStorage.getItem("streakfyTasks")) || [];
+let completedDates = JSON.parse(localStorage.getItem("streakfyDates")) || [];
+let currentFilter = "all";
+let chart;
 
-  // ===== User and Storage =====
-  let user = localStorage.getItem("streakfy_user");
-  if (!user) {
-    user = prompt("Enter your email to start Streakfy") || "guest";
-    localStorage.setItem("streakfy_user", user);
+function saveData() {
+  localStorage.setItem("streakfyTasks", JSON.stringify(tasks));
+  localStorage.setItem("streakfyDates", JSON.stringify(completedDates));
+}
+
+function todayDate() {
+  return new Date().toISOString().split("T")[0];
+}
+
+function showSection(id) {
+  document.querySelectorAll(".section").forEach(section => {
+    section.classList.remove("active");
+  });
+  document.getElementById(id).classList.add("active");
+}
+
+function addTask() {
+  const input = document.getElementById("taskInput");
+  const priority = document.getElementById("priorityInput").value;
+  const text = input.value.trim();
+
+  if (!text) {
+    alert("Please enter a task.");
+    return;
   }
 
-  const dataKey = `streakfy_data_${user}`;
-  const saved = JSON.parse(localStorage.getItem(dataKey)) || {
-    tasks: [],
-    history: [],
-    streak: 0,
-    xp: 0
-  };
+  tasks.push({
+    id: Date.now(),
+    text,
+    priority,
+    completed: false,
+    createdAt: todayDate(),
+    completedAt: null
+  });
 
-  let { tasks = [], history = [], streak = 0, xp = 0 } = saved;
-  let analyticsChart;
+  input.value = "";
+  saveData();
+  renderAll();
+}
 
-  // ===== Navigation =====
-  window.showSection = id => {
-    document.querySelectorAll(".section").forEach(s => s.classList.remove("active"));
-    document.getElementById(id).classList.add("active");
-  }
-  window.goHome = () => showSection('home');
+function toggleTask(id) {
+  tasks = tasks.map(task => {
+    if (task.id === id) {
+      const completed = !task.completed;
 
-  // ===== Add Task =====
-  window.addTask = () => {
-    const input = document.getElementById("taskInput");
-    const text = input.value.trim();
-    if (!text) return;
-
-    const todayStr = new Date().toISOString().split('T')[0];
-    const task = { text, done: false, date: todayStr };
-    tasks.push(task);
-
-    input.value = "";
-    renderTasks();
-    saveData();
-  }
-
-  // ===== Render Tasks =====
-  function renderTasks() {
-    const list = document.getElementById("taskList");
-    list.innerHTML = "";
-
-    tasks.forEach((t, i) => {
-      if (!t.done) {
-        const li = document.createElement("li");
-        li.innerHTML = `
-          <span>${t.text}</span>
-          <button onclick="completeTask(${i})">Done</button>
-        `;
-        list.appendChild(li);
+      if (completed && !completedDates.includes(todayDate())) {
+        completedDates.push(todayDate());
       }
-    });
 
-    updateStats();
+      return {
+        ...task,
+        completed,
+        completedAt: completed ? todayDate() : null
+      };
+    }
+
+    return task;
+  });
+
+  saveData();
+  renderAll();
+}
+
+function deleteTask(id) {
+  tasks = tasks.filter(task => task.id !== id);
+  saveData();
+  renderAll();
+}
+
+function setFilter(filter) {
+  currentFilter = filter;
+  renderTasks();
+}
+
+function renderTasks() {
+  const taskList = document.getElementById("taskList");
+  taskList.innerHTML = "";
+
+  let filteredTasks = tasks;
+
+  if (currentFilter === "pending") {
+    filteredTasks = tasks.filter(task => !task.completed);
   }
 
-  // ===== Complete Task =====
-  window.completeTask = index => {
-    if (tasks[index] && !tasks[index].done) {
-      tasks[index].done = true;
-      xp += 10;
+  if (currentFilter === "completed") {
+    filteredTasks = tasks.filter(task => task.completed);
+  }
 
-      const todayStr = new Date().toISOString().split('T')[0];
-      if (!history.includes(todayStr)) history.push(todayStr);
+  if (filteredTasks.length === 0) {
+    taskList.innerHTML = `<p class="muted">No tasks here yet.</p>`;
+    return;
+  }
 
-      renderTasks();
-      saveData();
+  filteredTasks.forEach(task => {
+    const li = document.createElement("li");
+    li.className = `task-item ${task.completed ? "completed" : ""}`;
+
+    li.innerHTML = `
+      <div>
+        ${task.text}
+        <span class="priority ${task.priority}">${task.priority}</span>
+      </div>
+      <div class="task-actions">
+        <button class="done-btn" onclick="toggleTask(${task.id})">
+          ${task.completed ? "Undo" : "Done"}
+        </button>
+        <button class="delete-btn" onclick="deleteTask(${task.id})">Delete</button>
+      </div>
+    `;
+
+    taskList.appendChild(li);
+  });
+}
+
+function calculateStreak() {
+  if (completedDates.length === 0) return 0;
+
+  const uniqueDates = [...new Set(completedDates)].sort().reverse();
+
+  let streak = 0;
+  let date = new Date();
+
+  for (let i = 0; i < uniqueDates.length; i++) {
+    const expected = date.toISOString().split("T")[0];
+
+    if (uniqueDates.includes(expected)) {
+      streak++;
+      date.setDate(date.getDate() - 1);
+    } else {
+      break;
     }
   }
 
-  // ===== Stats & Streak =====
-  function updateStats() {
+  return streak;
+}
 
-    // Sort dates correctly
-    history.sort((a, b) => new Date(a) - new Date(b));
+function calculateConsistency() {
+  const totalDays = 30;
+  const recentDates = [];
 
-    let newStreak = 0;
-    const today = new Date().toISOString().split('T')[0];
-    let dayCounter = new Date(today);
-
-    for (let i = history.length - 1; i >= 0; i--) {
-      const d = new Date(history[i]);
-      const diff = Math.round((dayCounter - d) / (1000 * 60 * 60 * 24));
-
-      if (diff === 0 || diff === 1) {
-        newStreak++;
-        dayCounter = new Date(d);
-      } else break;
-    }
-
-    streak = newStreak;
-
-    const completed = tasks.filter(t => t.done).length;
-    const totalTasks = tasks.length;
-    const consistency = totalTasks === 0 ? 0 : Math.round((completed / totalTasks) * 100);
-
-    // Update UI safely
-    const setText = (id, val) => {
-      const el = document.getElementById(id);
-      if (el) el.innerText = val;
-    };
-
-    setText("streakCount", streak);
-    setText("streakCount2", streak);
-    setText("consistencyCount", consistency + "%");
-    setText("consistencyCount2", consistency + "%");
-    setText("growthCount", completed);
-    setText("growthCount2", completed);
-    setText("xpCount", xp);
-
-    updateTree(consistency);
-    drawHeatmap();
-    updateBadges();
-    drawAnalytics();
-    drawCalendar();
+  for (let i = 0; i < totalDays; i++) {
+    const date = new Date();
+    date.setDate(date.getDate() - i);
+    recentDates.push(date.toISOString().split("T")[0]);
   }
 
-  function saveData() {
-    localStorage.setItem(dataKey, JSON.stringify({ tasks, history, streak, xp }));
-  }
+  const activeDays = recentDates.filter(date => completedDates.includes(date)).length;
+  return Math.round((activeDays / totalDays) * 100);
+}
 
-  // ===== Tree =====
-  function updateTree(consistency) {
-    const tree = document.getElementById("tree");
-    if (!tree) return;
-    tree.className = "tree stage-" + Math.min(3, Math.floor(consistency / 25));
-  }
+function calculateXP() {
+  const completed = tasks.filter(task => task.completed).length;
+  const streak = calculateStreak();
+  return completed * 10 + streak * 20;
+}
 
-  // ===== Heatmap =====
-  function drawHeatmap() {
-    const map = document.getElementById("heatmap");
-    if (!map) return;
+function getLevel(xp) {
+  if (xp >= 1000) return "Discipline Beast";
+  if (xp >= 600) return "Consistency Warrior";
+  if (xp >= 300) return "Focused Builder";
+  if (xp >= 100) return "Rising Achiever";
+  return "Beginner";
+}
 
-    map.innerHTML = "";
-    const lastTasks = tasks.slice(-42);
+function updateStats() {
+  const streak = calculateStreak();
+  const consistency = calculateConsistency();
+  const completed = tasks.filter(task => task.completed).length;
+  const xp = calculateXP();
 
-    lastTasks.forEach(t => {
-      const d = document.createElement("div");
-      d.className = "day" + (t.done ? " active" : "");
-      map.appendChild(d);
-    });
-  }
+  document.getElementById("streakCount").textContent = streak;
+  document.getElementById("streakCount2").textContent = streak;
+  document.getElementById("consistencyCount").textContent = `${consistency}%`;
+  document.getElementById("growthCount").textContent = completed;
+  document.getElementById("growthCount2").textContent = completed;
+  document.getElementById("totalTasksCount").textContent = tasks.length;
+  document.getElementById("xpCount").textContent = xp;
 
-  // ===== Badges =====
-  const badgesList = [
-    { name: "First Task", condition: () => tasks.filter(t => t.done).length >= 1 },
-    { name: "5 Tasks Completed", condition: () => tasks.filter(t => t.done).length >= 5 },
-    { name: "10 Tasks Completed", condition: () => tasks.filter(t => t.done).length >= 10 },
-    { name: "5-day Streak", condition: () => streak >= 5 },
-    { name: "10-day Streak", condition: () => streak >= 10 }
-  ];
+  document.getElementById("levelText").textContent = getLevel(xp);
+  document.getElementById("levelProgress").style.width = `${Math.min(xp % 300 / 300 * 100, 100)}%`;
 
-  function updateBadges() {
-    const container = document.getElementById("badges");
-    if (!container) return;
+  updateTree(consistency);
+}
 
-    container.innerHTML = "";
-    badgesList.forEach(b => {
-      if (b.condition()) {
-        const div = document.createElement("div");
-        div.className = "badge";
-        div.innerText = b.name;
-        container.appendChild(div);
-      }
-    });
-  }
+function updateTree(consistency) {
+  const tree = document.getElementById("tree");
+  const treeText = document.getElementById("treeText");
 
-  // ===== Analytics (Safe) =====
-  function drawAnalytics() {
-    const canvas = document.getElementById("analyticsChart");
-    if (!canvas || typeof Chart === "undefined") return;
-
-    const ctx = canvas.getContext("2d");
-
-    const labels = tasks.map((t, i) => `Task ${i + 1}`);
-    const dataPoints = tasks.map(t => t.done ? 10 : 0);
-
-    if (analyticsChart) analyticsChart.destroy();
-
-    analyticsChart = new Chart(ctx, {
-      type: 'bar',
-      data: {
-        labels,
-        datasets: [{
-          label: 'XP Earned',
-          data: dataPoints
-        }]
-      },
-      options: {
-        responsive: true,
-        plugins: { legend: { display: false } },
-        scales: { y: { beginAtZero: true } }
-      }
-    });
-  }
-function drawCalendar() {
-  const calendar = document.getElementById("calendar");
-  const monthLabel = document.getElementById("calendarMonth");
-  if (!calendar) return;
-
-  calendar.innerHTML = "";
-
-  const today = new Date();
-
-  // Set month title like "February 2026"
-  if (monthLabel) {
-    const options = { month: "long", year: "numeric" };
-    monthLabel.innerText = today.toLocaleDateString(undefined, options);
-  }
-
-  // Build last 42 days grid
-  for (let i = 41; i >= 0; i--) {
-    const day = new Date(today);
-    day.setDate(today.getDate() - i);
-
-    const dayStr = day.toISOString().split('T')[0];
-    const count = tasks.filter(t => t.done && t.date === dayStr).length;
-
-    const div = document.createElement("div");
-    div.className = "calendar-day";
-
-    if (count > 0) {
-      if (count === 1) div.style.background = "#b7f5c8";
-      else if (count === 2) div.style.background = "#65e68f";
-      else if (count === 3) div.style.background = "#22c55e";
-      else div.style.background = "#166534";
-    }
-
-    div.title = `${dayStr} - ${count} task${count !== 1 ? 's' : ''}`;
-    calendar.appendChild(div);
+  if (consistency >= 80) {
+    tree.textContent = "🌳";
+    treeText.textContent = "Excellent consistency. Your habits are becoming strong.";
+  } else if (consistency >= 50) {
+    tree.textContent = "🌿";
+    treeText.textContent = "Good progress. Keep watering your discipline.";
+  } else if (consistency >= 20) {
+    tree.textContent = "🌱";
+    treeText.textContent = "You have started. Now focus on showing up daily.";
+  } else {
+    tree.textContent = "🪴";
+    treeText.textContent = "Small steps matter. Complete one task today.";
   }
 }
 
-  // ===== ENTER key support =====
-  document.getElementById("taskInput").addEventListener("keypress", e => {
-    if (e.key === "Enter") addTask();
+function renderBadges() {
+  const badges = document.getElementById("badges");
+  badges.innerHTML = "";
+
+  const completed = tasks.filter(task => task.completed).length;
+  const streak = calculateStreak();
+  const xp = calculateXP();
+
+  const badgeList = [];
+
+  if (completed >= 1) badgeList.push("🌟 First Win");
+  if (completed >= 10) badgeList.push("🔥 10 Tasks");
+  if (completed >= 25) badgeList.push("🏆 25 Tasks");
+  if (streak >= 3) badgeList.push("⚡ 3-Day Streak");
+  if (streak >= 7) badgeList.push("👑 Weekly Warrior");
+  if (xp >= 300) badgeList.push("🚀 XP Builder");
+
+  if (badgeList.length === 0) {
+    badges.innerHTML = `<p class="muted">Complete tasks to unlock badges.</p>`;
+    return;
+  }
+
+  badgeList.forEach(badge => {
+    const div = document.createElement("div");
+    div.className = "badge";
+    div.textContent = badge;
+    badges.appendChild(div);
+  });
+}
+
+function renderHeatmap() {
+  const heatmap = document.getElementById("heatmap");
+  heatmap.innerHTML = "";
+
+  for (let i = 29; i >= 0; i--) {
+    const date = new Date();
+    date.setDate(date.getDate() - i);
+    const dateString = date.toISOString().split("T")[0];
+
+    const box = document.createElement("div");
+    box.className = `day-box ${completedDates.includes(dateString) ? "active-day" : ""}`;
+    box.title = dateString;
+    box.textContent = date.getDate();
+
+    heatmap.appendChild(box);
+  }
+}
+
+function renderCalendar() {
+  const calendar = document.getElementById("calendar");
+  const calendarMonth = document.getElementById("calendarMonth");
+
+  calendar.innerHTML = "";
+
+  const now = new Date();
+  const year = now.getFullYear();
+  const month = now.getMonth();
+
+  calendarMonth.textContent = now.toLocaleString("default", {
+    month: "long",
+    year: "numeric"
   });
 
-  // ===== Initialize =====
+  const daysInMonth = new Date(year, month + 1, 0).getDate();
+
+  for (let day = 1; day <= daysInMonth; day++) {
+    const date = new Date(year, month, day);
+    const dateString = date.toISOString().split("T")[0];
+
+    const box = document.createElement("div");
+    box.className = `day-box ${completedDates.includes(dateString) ? "active-day" : ""}`;
+    box.textContent = day;
+
+    calendar.appendChild(box);
+  }
+}
+
+function renderChart() {
+  const ctx = document.getElementById("analyticsChart");
+
+  const labels = [];
+  const data = [];
+
+  for (let i = 6; i >= 0; i--) {
+    const date = new Date();
+    date.setDate(date.getDate() - i);
+    const dateString = date.toISOString().split("T")[0];
+
+    labels.push(date.toLocaleDateString("en-US", { weekday: "short" }));
+
+    const completedCount = tasks.filter(task => task.completedAt === dateString).length;
+    data.push(completedCount);
+  }
+
+  if (chart) chart.destroy();
+
+  chart = new Chart(ctx, {
+    type: "bar",
+    data: {
+      labels,
+      datasets: [{
+        label: "Completed Tasks",
+        data
+      }]
+    },
+    options: {
+      responsive: true,
+      plugins: {
+        legend: {
+          display: false
+        }
+      },
+      scales: {
+        y: {
+          beginAtZero: true,
+          ticks: {
+            precision: 0
+          }
+        }
+      }
+    }
+  });
+}
+
+function generateInsights() {
+  const insightBox = document.getElementById("insightBox");
+  insightBox.innerHTML = "";
+
+  const completed = tasks.filter(task => task.completed).length;
+  const pending = tasks.filter(task => !task.completed).length;
+  const streak = calculateStreak();
+  const consistency = calculateConsistency();
+  const highPriorityPending = tasks.filter(task => !task.completed && task.priority === "high").length;
+
+  const insights = [];
+
+  if (completed === 0) {
+    insights.push("Start small today. Completing even one task will activate your momentum.");
+  }
+
+  if (streak >= 3) {
+    insights.push(`You are on a ${streak}-day streak. Protect it by completing one important task today.`);
+  }
+
+  if (consistency < 30) {
+    insights.push("Your consistency is low. Try setting only 2 main tasks per day instead of overloading.");
+  } else if (consistency >= 70) {
+    insights.push("Your consistency is strong. You can now increase difficulty slowly.");
+  }
+
+  if (pending > completed && tasks.length > 5) {
+    insights.push("You have more pending tasks than completed tasks. Reduce task quantity and focus on high-impact work.");
+  }
+
+  if (highPriorityPending > 0) {
+    insights.push(`You have ${highPriorityPending} high-priority pending task(s). Complete one high-priority task first.`);
+  }
+
+  if (tasks.length >= 10 && completed >= 5) {
+    insights.push("You are building a real productivity pattern. Review your best working time and repeat it daily.");
+  }
+
+  if (insights.length === 0) {
+    insights.push("Your system is stable. Keep completing tasks daily and review your progress weekly.");
+  }
+
+  insights.forEach(text => {
+    const div = document.createElement("div");
+    div.className = "insight";
+    div.textContent = text;
+    insightBox.appendChild(div);
+  });
+
+  document.getElementById("todayFocus").textContent = insights[0];
+}
+
+function toggleTheme() {
+  document.body.classList.toggle("dark");
+
+  const isDark = document.body.classList.contains("dark");
+  localStorage.setItem("streakfyTheme", isDark ? "dark" : "light");
+}
+
+function loadTheme() {
+  const theme = localStorage.getItem("streakfyTheme");
+
+  if (theme === "dark") {
+    document.body.classList.add("dark");
+  }
+}
+
+function renderAll() {
   renderTasks();
   updateStats();
+  renderBadges();
+  renderHeatmap();
+  renderCalendar();
+  renderChart();
+  generateInsights();
+}
 
+document.getElementById("taskInput").addEventListener("keypress", function(event) {
+  if (event.key === "Enter") {
+    addTask();
+  }
 });
+
+loadTheme();
+renderAll();
